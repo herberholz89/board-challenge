@@ -1,0 +1,14 @@
+{
+  "name": "collaborative-board-challenge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Launcher for the Collaborative Board take-home challenge.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start-challenge": "node scripts/fetch-spec.mjs 1",
+    "phase-2": "node scripts/fetch-spec.mjs 2"
+  }
+}

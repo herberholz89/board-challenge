@@ -1,0 +1,6 @@
+.env
+node_modules/
+
+# Fetched specs — written locally when you run the launcher, not committed here.
+README-CHALLENGE.md
+PART-2.md
