@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { https } from "node:https";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -20,6 +21,23 @@ const ENDPOINT = "https://board-challenge.matt-pistone.workers.dev";
 // ----------------------------------------------------------------------------
 
 const OUT = { "1": "README-CHALLENGE.md", "2": "PART-2.md" };
+
+function fetchText(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, (res) => {
+      const status = res.statusCode ?? 0;
+      const chunks = [];
+
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8");
+        resolve({ ok: status >= 200 && status < 300, status, body });
+      });
+    });
+
+    req.on("error", reject);
+  });
+}
 
 function loadCandidateId() {
   if (process.env.CANDIDATE_ID) return process.env.CANDIDATE_ID.trim();
@@ -57,13 +75,12 @@ if (!candidateId) {
 const url = `${ENDPOINT}/?name=${encodeURIComponent(candidateId)}&phase=${phase}`;
 
 try {
-  const res = await fetch(url);
-  const body = await res.text();
+  const res = await fetchText(url);
   if (!res.ok) {
-    die(`Couldn't fetch the spec (HTTP ${res.status}).\n  Server said: ${body.trim()}`);
+    die(`Couldn't fetch the spec (HTTP ${res.status}).\n  Server said: ${res.body.trim()}`);
   }
   const outFile = OUT[phase];
-  writeFileSync(join(root, outFile), body);
+  writeFileSync(join(root, outFile), res.body);
   const label = phase === "1" ? "Part 1" : "Part 2";
   console.log(`\n  ${label} written to ${outFile} — open it and get started.\n`);
 } catch (err) {
