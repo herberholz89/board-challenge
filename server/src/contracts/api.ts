@@ -69,6 +69,10 @@ export type UpdateNoteResponse = {
   note: BoardNote;
 };
 
+export type DeleteNoteResponse = {
+  deletedNoteId: string;
+};
+
 export type NotImplementedResponse = {
   error: {
     code: "NOT_IMPLEMENTED";

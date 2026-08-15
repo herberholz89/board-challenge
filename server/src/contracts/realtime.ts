@@ -78,6 +78,13 @@ export type NoteUpdatedEvent = {
   occurredAt: string;
 };
 
+export type NoteDeletedEvent = {
+  type: "note.deleted";
+  boardId: string;
+  noteId: string;
+  occurredAt: string;
+};
+
 export type BoardRealtimeEvent =
   | BoardCreateRequestedEvent
   | NoteCreateRequestedEvent
@@ -88,4 +95,5 @@ export type BoardRealtimeEvent =
   | CursorMovedEvent
   | NoteDragStateEvent
   | NoteCreatedEvent
-  | NoteUpdatedEvent;
+  | NoteUpdatedEvent
+  | NoteDeletedEvent;

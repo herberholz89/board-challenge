@@ -8,6 +8,7 @@ const prismaMock = vi.hoisted(() => ({
   },
   note: {
     create: vi.fn(),
+    delete: vi.fn(),
     findFirst: vi.fn(),
     findUnique: vi.fn(),
     updateMany: vi.fn(),
@@ -102,5 +103,38 @@ describe("notes router", () => {
       text: "Current note",
     });
     expect(prismaMock.note.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("deletes a note and returns the deleted note id", async () => {
+    prismaMock.note.findFirst.mockResolvedValue({
+      id: "note-2",
+      boardId: "board-1",
+      text: "Delete me",
+      color: "pink",
+      x: 10,
+      y: 20,
+      version: 1,
+      createdAt: new Date("2024-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2024-01-01T00:00:00.000Z"),
+    });
+    prismaMock.note.delete.mockResolvedValue({
+      id: "note-2",
+    });
+
+    const response = await fetch(`${baseUrl}/api/boards/board-1/notes/note-2`, {
+      method: "DELETE",
+    });
+
+    const payload = (await response.json()) as {
+      deletedNoteId: string;
+    };
+
+    expect(response.status).toBe(200);
+    expect(payload.deletedNoteId).toBe("note-2");
+    expect(prismaMock.note.delete).toHaveBeenCalledWith({
+      where: {
+        id: "note-2",
+      },
+    });
   });
 });

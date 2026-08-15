@@ -60,12 +60,20 @@ type NoteUpdatedEvent = {
   occurredAt: string;
 };
 
+type NoteDeletedEvent = {
+  type: "note.deleted";
+  boardId: string;
+  noteId: string;
+  occurredAt: string;
+};
+
 type BoardRealtimeEvent =
   | PresenceSnapshotEvent
   | ParticipantJoinedEvent
   | ParticipantLeftEvent
   | NoteCreatedEvent
-  | NoteUpdatedEvent;
+  | NoteUpdatedEvent
+  | NoteDeletedEvent;
 
 const NOTE_COLORS: NoteColor[] = ["yellow", "blue", "green", "pink"];
 
@@ -103,6 +111,10 @@ function upsertNote(currentNotes: BoardNote[], nextNote: BoardNote) {
   return currentNotes.map((currentNote) =>
     currentNote.id === nextNote.id ? nextNote : currentNote,
   );
+}
+
+function removeNote(currentNotes: BoardNote[], noteId: string) {
+  return currentNotes.filter((currentNote) => currentNote.id !== noteId);
 }
 
 export function BoardCanvas({ boardId }: BoardCanvasProps) {
@@ -197,6 +209,11 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
 
       if (parsed.type === "note.updated") {
         setNotes((currentNotes) => upsertNote(currentNotes, parsed.note));
+        return;
+      }
+
+      if (parsed.type === "note.deleted") {
+        setNotes((currentNotes) => removeNote(currentNotes, parsed.noteId));
       }
     });
 
@@ -272,6 +289,27 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     }
 
     setNotes((currentNotes) => upsertNote(currentNotes, payload.note!));
+  };
+
+  const deleteNote = async (noteId: string) => {
+    const response = await fetch(`${apiConfig.baseUrl}/boards/${boardId}/notes/${noteId}`, {
+      method: "DELETE",
+    });
+
+    const payload = (await response.json()) as
+      | { deletedNoteId?: string; error?: { message?: string } }
+      | { error?: { message?: string } };
+
+    if (!response.ok || !("deletedNoteId" in payload) || !payload.deletedNoteId) {
+      const message =
+        "error" in payload && payload.error?.message
+          ? payload.error.message
+          : "Unable to delete note.";
+      throw new Error(message);
+    }
+
+    const { deletedNoteId } = payload;
+    setNotes((currentNotes) => removeNote(currentNotes, deletedNoteId));
   };
 
   const handleCanvasClick = async (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -433,6 +471,16 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     }
   };
 
+  const handleDeleteNote = async (noteId: string) => {
+    try {
+      await deleteNote(noteId);
+    } catch (caughtError) {
+      setError(
+        caughtError instanceof Error ? caughtError.message : "Unable to delete note.",
+      );
+    }
+  };
+
   return (
     <section className="board-canvas" ref={canvasRef} onClick={handleCanvasClick}>
       <div className="board-canvas-header">
@@ -464,6 +512,18 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
           onClick={(event) => event.stopPropagation()}
         >
           <div className="sticky-note-header">
+            <button
+              type="button"
+              className="sticky-note-delete"
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleDeleteNote(note.id);
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              aria-label={`Delete note ${note.id}`}
+            >
+              ×
+            </button>
             <select
               value={note.color}
               aria-label={`Color for note ${note.id}`}

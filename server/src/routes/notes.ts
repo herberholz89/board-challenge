@@ -5,6 +5,7 @@ import type {
   BoardNote,
   CreateNoteRequest,
   CreateNoteResponse,
+  DeleteNoteResponse,
   NoteConflictResponse,
   UpdateNoteRequest,
   UpdateNoteResponse,
@@ -228,6 +229,47 @@ export function createNotesRouter({
           },
         });
       }
+    },
+  );
+
+  notesRouter.delete(
+    "/:boardId/notes/:noteId",
+    async (
+      request: Request<UpdateNoteParams, DeleteNoteResponse | BoardErrorResponse>,
+      response: Response<DeleteNoteResponse | BoardErrorResponse>,
+    ) => {
+      const note = await prisma.note.findFirst({
+        where: {
+          id: request.params.noteId,
+          boardId: request.params.boardId,
+        },
+      });
+
+      if (!note) {
+        return response.status(404).json({
+          error: {
+            code: "NOTE_NOT_FOUND",
+            message: `Note "${request.params.noteId}" was not found on board "${request.params.boardId}".`,
+          },
+        });
+      }
+
+      await prisma.note.delete({
+        where: {
+          id: request.params.noteId,
+        },
+      });
+
+      await boardEventsPublisher.publish({
+        type: "note.deleted",
+        boardId: request.params.boardId,
+        noteId: request.params.noteId,
+        occurredAt: new Date().toISOString(),
+      });
+
+      return response.status(200).json({
+        deletedNoteId: request.params.noteId,
+      });
     },
   );
 

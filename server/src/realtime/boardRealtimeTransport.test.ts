@@ -21,6 +21,11 @@ type ParsedRealtimeMessage =
       type: "note.updated";
       boardId: string;
       note: BoardNote;
+    }
+  | {
+      type: "note.deleted";
+      boardId: string;
+      noteId: string;
     };
 
 function waitForOpen(socket: WebSocket) {
@@ -165,6 +170,23 @@ describe("BoardRealtimeTransport", () => {
       text: "Remote change",
       version: 2,
     });
+
+    const deletedNoteMessagePromise = waitForMessage(
+      secondClientMessages,
+      (message): message is Extract<ParsedRealtimeMessage, { type: "note.deleted" }> =>
+        message.type === "note.deleted",
+    );
+
+    await transport.publish({
+      type: "note.deleted",
+      boardId: "board-1",
+      noteId: "note-1",
+      occurredAt: new Date().toISOString(),
+    });
+
+    const deletedNoteMessage = await deletedNoteMessagePromise;
+
+    expect(deletedNoteMessage.noteId).toBe("note-1");
 
     firstClient.close();
     secondClient.close();
