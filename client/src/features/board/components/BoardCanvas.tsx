@@ -11,6 +11,7 @@ type BoardNote = {
   color: NoteColor;
   x: number;
   y: number;
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -67,15 +68,18 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
   }, [boardId]);
 
   const persistNoteUpdate = async (
-    noteId: string,
+    note: BoardNote,
     partial: Partial<Pick<BoardNote, "text" | "color" | "x" | "y">>,
   ) => {
-    const response = await fetch(`${apiConfig.baseUrl}/boards/${boardId}/notes/${noteId}`, {
+    const response = await fetch(`${apiConfig.baseUrl}/boards/${boardId}/notes/${note.id}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(partial),
+      body: JSON.stringify({
+        ...partial,
+        expectedVersion: note.version,
+      }),
     });
 
     const payload = (await response.json()) as { note?: BoardNote } | { error?: { message?: string } };
@@ -87,6 +91,9 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
 
     return payload.note;
   };
+
+  const getNoteById = (noteId: string) =>
+    notes.find((candidateNote) => candidateNote.id === noteId);
 
   const addNoteAt = async (x: number, y: number) => {
     const response = await fetch(`${apiConfig.baseUrl}/boards/${boardId}/notes`, {
@@ -176,7 +183,12 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
       }
 
       try {
-        const updatedNote = await persistNoteUpdate(activeMove.noteId, {
+        const currentNote = getNoteById(activeMove.noteId);
+        if (!currentNote) {
+          throw new Error("Unable to locate note for move update.");
+        }
+
+        const updatedNote = await persistNoteUpdate(currentNote, {
           x: activeMove.x,
           y: activeMove.y,
         });
@@ -208,7 +220,18 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     );
 
     try {
-      await persistNoteUpdate(noteId, { text: value });
+      const currentNote = getNoteById(noteId);
+      if (!currentNote) {
+        throw new Error("Unable to locate note for text update.");
+      }
+
+      const updatedNote = await persistNoteUpdate(currentNote, { text: value });
+
+      setNotes((currentNotes) =>
+        currentNotes.map((currentNoteState) =>
+          currentNoteState.id === updatedNote.id ? updatedNote : currentNoteState,
+        ),
+      );
     } catch (caughtError) {
       setError(
         caughtError instanceof Error ? caughtError.message : "Unable to update note text.",
@@ -224,7 +247,18 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     );
 
     try {
-      await persistNoteUpdate(noteId, { color });
+      const currentNote = getNoteById(noteId);
+      if (!currentNote) {
+        throw new Error("Unable to locate note for color update.");
+      }
+
+      const updatedNote = await persistNoteUpdate(currentNote, { color });
+
+      setNotes((currentNotes) =>
+        currentNotes.map((currentNoteState) =>
+          currentNoteState.id === updatedNote.id ? updatedNote : currentNoteState,
+        ),
+      );
     } catch (caughtError) {
       setError(
         caughtError instanceof Error ? caughtError.message : "Unable to update note color.",

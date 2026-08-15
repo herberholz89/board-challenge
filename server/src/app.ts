@@ -1,15 +1,18 @@
 import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
-import { NoopBoardEventsPublisher } from "./realtime/noopBoardEventsPublisher";
+import type { BoardEventsPublisher } from "./realtime/boardEventsPublisher";
 import { createBoardsRouter } from "./routes/boards";
 import { healthRouter } from "./routes/health";
 import { createNotesRouter } from "./routes/notes";
 
-export function createApp() {
+type CreateAppDependencies = {
+  boardEventsPublisher: BoardEventsPublisher;
+};
+
+export function createApp({ boardEventsPublisher }: CreateAppDependencies) {
   const app = express();
   const apiRouter = express.Router();
-  const boardEventsPublisher = new NoopBoardEventsPublisher();
 
   app.use(
     cors({

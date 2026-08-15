@@ -42,6 +42,7 @@ function serializeNote(note: {
     color: note.color as BoardNote["color"],
     x: Number(note.x),
     y: Number(note.y),
+    version: 0,
     createdAt: note.createdAt.toISOString(),
     updatedAt: note.updatedAt.toISOString(),
   };
@@ -74,12 +75,6 @@ export function createNotesRouter({
           });
         }
 
-        await boardEventsPublisher.publish({
-          type: "note.create.requested",
-          boardId: request.params.boardId,
-          occurredAt: new Date().toISOString(),
-        });
-
         const note = await prisma.note.create({
           data: {
             boardId: request.params.boardId,
@@ -90,7 +85,16 @@ export function createNotesRouter({
           },
         });
 
-        return response.status(201).json({ note: serializeNote(note) });
+        const serializedNote = serializeNote(note);
+
+        await boardEventsPublisher.publish({
+          type: "note.created",
+          boardId: request.params.boardId,
+          note: serializedNote,
+          occurredAt: new Date().toISOString(),
+        });
+
+        return response.status(201).json({ note: serializedNote });
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Unable to create note.";
@@ -134,19 +138,21 @@ export function createNotesRouter({
           });
         }
 
-        await boardEventsPublisher.publish({
-          type: "note.update.requested",
-          boardId: request.params.boardId,
-          noteId: request.params.noteId,
-          occurredAt: new Date().toISOString(),
-        });
-
         const updatedNote = await prisma.note.update({
           where: { id: request.params.noteId },
           data: updates,
         });
 
-        return response.status(200).json({ note: serializeNote(updatedNote) });
+        const serializedNote = serializeNote(updatedNote);
+
+        await boardEventsPublisher.publish({
+          type: "note.updated",
+          boardId: request.params.boardId,
+          note: serializedNote,
+          occurredAt: new Date().toISOString(),
+        });
+
+        return response.status(200).json({ note: serializedNote });
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Unable to update note.";

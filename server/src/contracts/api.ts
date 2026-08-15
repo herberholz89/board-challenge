@@ -7,6 +7,7 @@ export type BoardNote = {
   color: NoteColor;
   x: number;
   y: number;
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -26,6 +27,16 @@ export type BoardErrorResponse = {
   };
 };
 
+export type NoteConflictErrorCode = "NOTE_VERSION_CONFLICT";
+
+export type NoteConflictResponse = {
+  error: {
+    code: NoteConflictErrorCode;
+    message: string;
+  };
+  note: BoardNote;
+};
+
 export type CreateBoardRequest = {
   title?: string;
 };
@@ -39,6 +50,7 @@ export type GetBoardResponse = {
 };
 
 export type CreateNoteRequest = {
+  clientRequestId?: string;
   text: string;
   color: NoteColor;
   x: number;
@@ -49,9 +61,9 @@ export type CreateNoteResponse = {
   note: BoardNote;
 };
 
-export type UpdateNoteRequest = Partial<
-  Pick<CreateNoteRequest, "text" | "color" | "x" | "y">
->;
+export type UpdateNoteRequest = {
+  expectedVersion: number;
+} & Partial<Pick<CreateNoteRequest, "text" | "color" | "x" | "y">>;
 
 export type UpdateNoteResponse = {
   note: BoardNote;
