@@ -20,6 +20,53 @@ type BoardCanvasProps = {
   boardId: string;
 };
 
+type PresenceSnapshotEvent = {
+  type: "presence.snapshot";
+  boardId: string;
+  participants: Array<{
+    participantId: string;
+  }>;
+  connectedCount: number;
+  occurredAt: string;
+};
+
+type ParticipantJoinedEvent = {
+  type: "presence.participant.joined";
+  boardId: string;
+  participantId: string;
+  connectedCount: number;
+  occurredAt: string;
+};
+
+type ParticipantLeftEvent = {
+  type: "presence.participant.left";
+  boardId: string;
+  participantId: string;
+  connectedCount: number;
+  occurredAt: string;
+};
+
+type NoteCreatedEvent = {
+  type: "note.created";
+  boardId: string;
+  note: BoardNote;
+  occurredAt: string;
+};
+
+type NoteUpdatedEvent = {
+  type: "note.updated";
+  boardId: string;
+  note: BoardNote;
+  occurredAt: string;
+};
+
+type BoardRealtimeEvent =
+  | PresenceSnapshotEvent
+  | ParticipantJoinedEvent
+  | ParticipantLeftEvent
+  | NoteCreatedEvent
+  | NoteUpdatedEvent;
+
 const NOTE_COLORS: NoteColor[] = ["yellow", "blue", "green", "pink"];
 
 const NOTE_COLOR_MAP: Record<NoteColor, string> = {
@@ -33,13 +80,47 @@ function readBoardNotes(payload: { board?: { notes?: BoardNote[] } }) {
   return payload.board?.notes ?? [];
 }
 
+function getStoredParticipantId(boardId: string) {
+  const storageKey = `board-participant:${boardId}`;
+  const existingParticipantId = window.sessionStorage.getItem(storageKey);
+
+  if (existingParticipantId) {
+    return existingParticipantId;
+  }
+
+  const participantId = crypto.randomUUID();
+  window.sessionStorage.setItem(storageKey, participantId);
+  return participantId;
+}
+
+function upsertNote(currentNotes: BoardNote[], nextNote: BoardNote) {
+  const existingNoteIndex = currentNotes.findIndex((candidateNote) => candidateNote.id === nextNote.id);
+
+  if (existingNoteIndex === -1) {
+    return [...currentNotes, nextNote];
+  }
+
+  return currentNotes.map((currentNote) =>
+    currentNote.id === nextNote.id ? nextNote : currentNote,
+  );
+}
+
 export function BoardCanvas({ boardId }: BoardCanvasProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragOffsetRef = useRef<{ noteId: string; offsetX: number; offsetY: number } | null>(null);
   const draggingNoteRef = useRef<{ noteId: string; x: number; y: number } | null>(null);
+  const notesRef = useRef<BoardNote[]>([]);
   const [notes, setNotes] = useState<BoardNote[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [connectedCount, setConnectedCount] = useState(1);
+  const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "connected" | "disconnected">(
+    "connecting",
+  );
+
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
 
   const loadBoardNotes = async () => {
     setIsLoading(true);
@@ -67,6 +148,63 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     void loadBoardNotes();
   }, [boardId]);
 
+  useEffect(() => {
+    setRealtimeStatus("connecting");
+
+    const participantId = getStoredParticipantId(boardId);
+    const realtimeUrl = new URL(apiConfig.realtimeBaseUrl);
+    realtimeUrl.searchParams.set("boardId", boardId);
+    realtimeUrl.searchParams.set("participantId", participantId);
+
+    const socket = new WebSocket(realtimeUrl);
+
+    socket.addEventListener("open", () => {
+      setRealtimeStatus("connected");
+    });
+
+    socket.addEventListener("close", () => {
+      setRealtimeStatus("disconnected");
+    });
+
+    socket.addEventListener("error", () => {
+      setRealtimeStatus("disconnected");
+    });
+
+    socket.addEventListener("message", (message) => {
+      const parsed = JSON.parse(message.data) as BoardRealtimeEvent;
+
+      if (parsed.boardId !== boardId) {
+        return;
+      }
+
+      if (parsed.type === "presence.snapshot") {
+        setConnectedCount(parsed.connectedCount);
+        return;
+      }
+
+      if (
+        parsed.type === "presence.participant.joined" ||
+        parsed.type === "presence.participant.left"
+      ) {
+        setConnectedCount(parsed.connectedCount);
+        return;
+      }
+
+      if (parsed.type === "note.created") {
+        setNotes((currentNotes) => upsertNote(currentNotes, parsed.note));
+        return;
+      }
+
+      if (parsed.type === "note.updated") {
+        setNotes((currentNotes) => upsertNote(currentNotes, parsed.note));
+      }
+    });
+
+    return () => {
+      socket.close();
+    };
+  }, [boardId]);
+
   const persistNoteUpdate = async (
     note: BoardNote,
     partial: Partial<Pick<BoardNote, "text" | "color" | "x" | "y">>,
@@ -82,18 +220,35 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
       }),
     });
 
-    const payload = (await response.json()) as { note?: BoardNote } | { error?: { message?: string } };
+    const payload = (await response.json()) as
+      | { note?: BoardNote; error?: { code?: string; message?: string } }
+      | { error?: { code?: string; message?: string } };
+
+    if (response.status === 409 && "note" in payload && payload.note) {
+      return {
+        note: payload.note,
+        conflictMessage:
+          "error" in payload && payload.error?.message
+            ? payload.error.message
+            : "Your note was updated elsewhere.",
+      };
+    }
 
     if (!response.ok || !payload || !("note" in payload) || !payload.note) {
-      const message = "error" in payload && payload.error?.message ? payload.error.message : "Unable to update note.";
+      const message =
+        "error" in payload && payload.error?.message
+          ? payload.error.message
+          : "Unable to update note.";
       throw new Error(message);
     }
 
-    return payload.note;
+    return {
+      note: payload.note,
+    };
   };
 
   const getNoteById = (noteId: string) =>
-    notes.find((candidateNote) => candidateNote.id === noteId);
+    notesRef.current.find((candidateNote) => candidateNote.id === noteId);
 
   const addNoteAt = async (x: number, y: number) => {
     const response = await fetch(`${apiConfig.baseUrl}/boards/${boardId}/notes`, {
@@ -116,7 +271,7 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
       throw new Error(message);
     }
 
-    setNotes((currentNotes) => [...currentNotes, payload.note!]);
+    setNotes((currentNotes) => upsertNote(currentNotes, payload.note!));
   };
 
   const handleCanvasClick = async (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -188,16 +343,20 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
           throw new Error("Unable to locate note for move update.");
         }
 
-        const updatedNote = await persistNoteUpdate(currentNote, {
+        const result = await persistNoteUpdate(currentNote, {
           x: activeMove.x,
           y: activeMove.y,
         });
 
         setNotes((currentNotes) =>
           currentNotes.map((currentNote) =>
-            currentNote.id === updatedNote.id ? updatedNote : currentNote,
+            currentNote.id === result.note.id ? result.note : currentNote,
           ),
         );
+
+        if (result.conflictMessage) {
+          setError(result.conflictMessage);
+        }
       } catch (caughtError) {
         setError(
           caughtError instanceof Error ? caughtError.message : "Unable to move note.",
@@ -225,13 +384,17 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
         throw new Error("Unable to locate note for text update.");
       }
 
-      const updatedNote = await persistNoteUpdate(currentNote, { text: value });
+      const result = await persistNoteUpdate(currentNote, { text: value });
 
       setNotes((currentNotes) =>
         currentNotes.map((currentNoteState) =>
-          currentNoteState.id === updatedNote.id ? updatedNote : currentNoteState,
+          currentNoteState.id === result.note.id ? result.note : currentNoteState,
         ),
       );
+
+      if (result.conflictMessage) {
+        setError(result.conflictMessage);
+      }
     } catch (caughtError) {
       setError(
         caughtError instanceof Error ? caughtError.message : "Unable to update note text.",
@@ -252,13 +415,17 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
         throw new Error("Unable to locate note for color update.");
       }
 
-      const updatedNote = await persistNoteUpdate(currentNote, { color });
+      const result = await persistNoteUpdate(currentNote, { color });
 
       setNotes((currentNotes) =>
         currentNotes.map((currentNoteState) =>
-          currentNoteState.id === updatedNote.id ? updatedNote : currentNoteState,
+          currentNoteState.id === result.note.id ? result.note : currentNoteState,
         ),
       );
+
+      if (result.conflictMessage) {
+        setError(result.conflictMessage);
+      }
     } catch (caughtError) {
       setError(
         caughtError instanceof Error ? caughtError.message : "Unable to update note color.",
@@ -270,7 +437,15 @@ export function BoardCanvas({ boardId }: BoardCanvasProps) {
     <section className="board-canvas" ref={canvasRef} onClick={handleCanvasClick}>
       <div className="board-canvas-header">
         <h2>Board: {boardId}</h2>
-        <span>{notes.length} note{notes.length === 1 ? "" : "s"}</span>
+        <div className="board-canvas-status">
+          <span>{notes.length} note{notes.length === 1 ? "" : "s"}</span>
+          <span>
+            {connectedCount} collaborator{connectedCount === 1 ? "" : "s"}
+          </span>
+          <span className={`realtime-status realtime-status--${realtimeStatus}`}>
+            {realtimeStatus}
+          </span>
+        </div>
       </div>
 
       {isLoading ? <p>Loading notes…</p> : null}

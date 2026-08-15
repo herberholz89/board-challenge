@@ -5,12 +5,13 @@ import type {
   BoardNote,
   CreateNoteRequest,
   CreateNoteResponse,
+  NoteConflictResponse,
   UpdateNoteRequest,
   UpdateNoteResponse,
 } from "../contracts/api";
 import { prisma } from "../db/prisma";
 import type { BoardEventsPublisher } from "../realtime/boardEventsPublisher";
-import { normalizeNoteInput, normalizeNotePatchInput } from "../services/noteService";
+import { normalizeNoteInput, normalizeNoteUpdateInput } from "../services/noteService";
 
 type CreateNotesRouterDependencies = {
   boardEventsPublisher: BoardEventsPublisher;
@@ -32,6 +33,7 @@ function serializeNote(note: {
   color: string;
   x: number;
   y: number;
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -42,7 +44,7 @@ function serializeNote(note: {
     color: note.color as BoardNote["color"],
     x: Number(note.x),
     y: Number(note.y),
-    version: 0,
+    version: note.version,
     createdAt: note.createdAt.toISOString(),
     updatedAt: note.updatedAt.toISOString(),
   };
@@ -112,11 +114,15 @@ export function createNotesRouter({
   notesRouter.patch(
     "/:boardId/notes/:noteId",
     async (
-      request: Request<UpdateNoteParams, UpdateNoteResponse | BoardErrorResponse, UpdateNoteRequest>,
-      response: Response<UpdateNoteResponse | BoardErrorResponse>,
+      request: Request<
+        UpdateNoteParams,
+        UpdateNoteResponse | NoteConflictResponse | BoardErrorResponse,
+        UpdateNoteRequest
+      >,
+      response: Response<UpdateNoteResponse | NoteConflictResponse | BoardErrorResponse>,
     ) => {
       try {
-        const updates = normalizeNotePatchInput(request.body ?? {});
+        const { expectedVersion, updates } = normalizeNoteUpdateInput(request.body ?? {});
 
         if (Object.keys(updates).length === 0) {
           throw new Error("At least one note field must be provided.");
@@ -138,10 +144,68 @@ export function createNotesRouter({
           });
         }
 
-        const updatedNote = await prisma.note.update({
-          where: { id: request.params.noteId },
-          data: updates,
+        if (note.version !== expectedVersion) {
+          return response.status(409).json({
+            error: {
+              code: "NOTE_VERSION_CONFLICT",
+              message: `Note "${request.params.noteId}" has changed since version ${expectedVersion}.`,
+            },
+            note: serializeNote(note),
+          });
+        }
+
+        const updateResult = await prisma.note.updateMany({
+          where: {
+            id: request.params.noteId,
+            boardId: request.params.boardId,
+            version: expectedVersion,
+          },
+          data: {
+            ...updates,
+            version: {
+              increment: 1,
+            },
+          },
         });
+
+        if (updateResult.count === 0) {
+          const currentNote = await prisma.note.findFirst({
+            where: {
+              id: request.params.noteId,
+              boardId: request.params.boardId,
+            },
+          });
+
+          if (!currentNote) {
+            return response.status(404).json({
+              error: {
+                code: "NOTE_NOT_FOUND",
+                message: `Note "${request.params.noteId}" was not found on board "${request.params.boardId}".`,
+              },
+            });
+          }
+
+          return response.status(409).json({
+            error: {
+              code: "NOTE_VERSION_CONFLICT",
+              message: `Note "${request.params.noteId}" changed before the update could be applied.`,
+            },
+            note: serializeNote(currentNote),
+          });
+        }
+
+        const updatedNote = await prisma.note.findUnique({
+          where: { id: request.params.noteId },
+        });
+
+        if (!updatedNote) {
+          return response.status(404).json({
+            error: {
+              code: "NOTE_NOT_FOUND",
+              message: `Note "${request.params.noteId}" was not found on board "${request.params.boardId}".`,
+            },
+          });
+        }
 
         const serializedNote = serializeNote(updatedNote);
 

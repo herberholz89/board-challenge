@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeNoteInput, normalizeNotePatchInput } from "./noteService";
+import {
+  normalizeNoteInput,
+  normalizeNotePatchInput,
+  normalizeNoteUpdateInput,
+} from "./noteService";
 
 describe("note service", () => {
   it("normalizes note creation input and keeps numeric canvas coordinates", () => {
@@ -36,5 +40,26 @@ describe("note service", () => {
         color: "orange",
       }),
     ).toThrow("Note color must be one of: yellow, blue, green, pink.");
+  });
+
+  it("requires a non-negative integer expectedVersion for concurrent note updates", () => {
+    expect(
+      normalizeNoteUpdateInput({
+        expectedVersion: 3,
+        text: "kept in sync",
+      }),
+    ).toEqual({
+      expectedVersion: 3,
+      updates: {
+        text: "kept in sync",
+      },
+    });
+
+    expect(() =>
+      normalizeNoteUpdateInput({
+        expectedVersion: 1.5,
+        x: 10,
+      }),
+    ).toThrow("expectedVersion must be a non-negative integer.");
   });
 });

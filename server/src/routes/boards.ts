@@ -31,6 +31,7 @@ function serializeBoard(board: {
     color: string;
     x: number;
     y: number;
+    version: number;
     createdAt: Date;
     updatedAt: Date;
   }>;
@@ -47,7 +48,7 @@ function serializeBoard(board: {
       color: note.color as BoardNote["color"],
       x: Number(note.x),
       y: Number(note.y),
-      version: 0,
+      version: note.version,
       createdAt: note.createdAt.toISOString(),
       updatedAt: note.updatedAt.toISOString(),
     })),

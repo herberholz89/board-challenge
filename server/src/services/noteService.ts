@@ -9,11 +9,20 @@ export type NoteInput = {
   y?: unknown;
 };
 
+export type NoteUpdateInput = NoteInput & {
+  expectedVersion?: unknown;
+};
+
 export type NormalizedNoteInput = {
   text: string;
   color: NoteColor;
   x: number;
   y: number;
+};
+
+export type NormalizedNoteUpdateInput = {
+  expectedVersion: number;
+  updates: Partial<NormalizedNoteInput>;
 };
 
 export function normalizeNoteInput(input: NoteInput): NormalizedNoteInput {
@@ -76,4 +85,21 @@ export function normalizeNotePatchInput(input: Partial<NoteInput>): Partial<Norm
   }
 
   return next;
+}
+
+export function normalizeNoteUpdateInput(
+  input: Partial<NoteUpdateInput>,
+): NormalizedNoteUpdateInput {
+  if (
+    typeof input.expectedVersion !== "number" ||
+    !Number.isInteger(input.expectedVersion) ||
+    input.expectedVersion < 0
+  ) {
+    throw new Error("expectedVersion must be a non-negative integer.");
+  }
+
+  return {
+    expectedVersion: input.expectedVersion,
+    updates: normalizeNotePatchInput(input),
+  };
 }

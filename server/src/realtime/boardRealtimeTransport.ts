@@ -54,6 +54,22 @@ export class BoardRealtimeTransport implements BoardEventsPublisher {
     this.startHeartbeat();
   }
 
+  dispose() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
+    }
+
+    for (const boardRoom of this.boardConnections.values()) {
+      for (const connection of boardRoom.values()) {
+        connection.socket.close();
+      }
+    }
+
+    this.boardConnections.clear();
+    this.webSocketServer.close();
+  }
+
   async publish(event: BoardRealtimeEvent): Promise<void> {
     if (!("boardId" in event)) {
       return;
