@@ -61,15 +61,71 @@ body {
 }
 
 .board-canvas {
-  min-height: 420px;
+  position: relative;
+  min-height: 540px;
   border: 2px dashed #d1d5db;
   border-radius: 12px;
-  background: #ffffff;
+  background: linear-gradient(#ffffff, #f9fafb);
   padding: 1rem;
+  overflow: hidden;
+}
+
+.board-canvas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
 }
 
 .board-canvas h2 {
-  margin-top: 0;
+  margin: 0;
+}
+
+.sticky-note {
+  position: absolute;
+  width: 180px;
+  min-height: 150px;
+  border-radius: 12px;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+  padding: 0.5rem;
+  cursor: grab;
+  user-select: none;
+}
+
+.sticky-note:active {
+  cursor: grabbing;
+}
+
+.sticky-note textarea {
+  width: 100%;
+  min-height: 90px;
+  border: none;
+  background: transparent;
+  resize: none;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: #111827;
+  font-family: inherit;
+  padding: 0.25rem 0.1rem 0.5rem;
+}
+
+.sticky-note textarea:focus {
+  outline: none;
+}
+
+.sticky-note-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.25rem;
+}
+
+.sticky-note-header select {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 0.7rem;
+  padding: 0.2rem 0.35rem;
 }
 
 .not-found {

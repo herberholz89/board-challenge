@@ -1,14 +1,16 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import type {
+  BoardErrorResponse,
+  BoardNote,
   CreateNoteRequest,
   CreateNoteResponse,
-  NotImplementedResponse,
   UpdateNoteRequest,
   UpdateNoteResponse,
 } from "../contracts/api";
+import { prisma } from "../db/prisma";
 import type { BoardEventsPublisher } from "../realtime/boardEventsPublisher";
-import { sendNotImplemented } from "./notImplemented";
+import { normalizeNoteInput, normalizeNotePatchInput } from "../services/noteService";
 
 type CreateNotesRouterDependencies = {
   boardEventsPublisher: BoardEventsPublisher;
@@ -23,6 +25,28 @@ type UpdateNoteParams = {
   noteId: string;
 };
 
+function serializeNote(note: {
+  id: string;
+  boardId: string;
+  text: string;
+  color: string;
+  x: number;
+  y: number;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: note.id,
+    boardId: note.boardId,
+    text: note.text,
+    color: note.color as BoardNote["color"],
+    x: Number(note.x),
+    y: Number(note.y),
+    createdAt: note.createdAt.toISOString(),
+    updatedAt: note.updatedAt.toISOString(),
+  };
+}
+
 export function createNotesRouter({
   boardEventsPublisher,
 }: CreateNotesRouterDependencies) {
@@ -31,51 +55,109 @@ export function createNotesRouter({
   notesRouter.post(
     "/:boardId/notes",
     async (
-      request: Request<
-        CreateNoteParams,
-        CreateNoteResponse | NotImplementedResponse,
-        CreateNoteRequest
-      >,
-      response: Response<CreateNoteResponse | NotImplementedResponse>,
+      request: Request<CreateNoteParams, CreateNoteResponse | BoardErrorResponse, CreateNoteRequest>,
+      response: Response<CreateNoteResponse | BoardErrorResponse>,
     ) => {
-      void request.body;
-      await boardEventsPublisher.publish({
-        type: "note.create.requested",
-        boardId: request.params.boardId,
-        occurredAt: new Date().toISOString(),
-      });
+      try {
+        const normalized = normalizeNoteInput(request.body ?? {});
+        const board = await prisma.board.findUnique({
+          where: { id: request.params.boardId },
+          select: { id: true },
+        });
 
-      sendNotImplemented(
-        response,
-        "POST /api/boards/:boardId/notes",
-        "Create note handler placeholder",
-      );
+        if (!board) {
+          return response.status(404).json({
+            error: {
+              code: "BOARD_NOT_FOUND",
+              message: `Board "${request.params.boardId}" was not found.`,
+            },
+          });
+        }
+
+        await boardEventsPublisher.publish({
+          type: "note.create.requested",
+          boardId: request.params.boardId,
+          occurredAt: new Date().toISOString(),
+        });
+
+        const note = await prisma.note.create({
+          data: {
+            boardId: request.params.boardId,
+            text: normalized.text,
+            color: normalized.color,
+            x: normalized.x,
+            y: normalized.y,
+          },
+        });
+
+        return response.status(201).json({ note: serializeNote(note) });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unable to create note.";
+
+        return response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message,
+          },
+        });
+      }
     },
   );
 
   notesRouter.patch(
     "/:boardId/notes/:noteId",
     async (
-      request: Request<
-        UpdateNoteParams,
-        UpdateNoteResponse | NotImplementedResponse,
-        UpdateNoteRequest
-      >,
-      response: Response<UpdateNoteResponse | NotImplementedResponse>,
+      request: Request<UpdateNoteParams, UpdateNoteResponse | BoardErrorResponse, UpdateNoteRequest>,
+      response: Response<UpdateNoteResponse | BoardErrorResponse>,
     ) => {
-      void request.body;
-      await boardEventsPublisher.publish({
-        type: "note.update.requested",
-        boardId: request.params.boardId,
-        noteId: request.params.noteId,
-        occurredAt: new Date().toISOString(),
-      });
+      try {
+        const updates = normalizeNotePatchInput(request.body ?? {});
 
-      sendNotImplemented(
-        response,
-        "PATCH /api/boards/:boardId/notes/:noteId",
-        "Update note handler placeholder",
-      );
+        if (Object.keys(updates).length === 0) {
+          throw new Error("At least one note field must be provided.");
+        }
+
+        const note = await prisma.note.findFirst({
+          where: {
+            id: request.params.noteId,
+            boardId: request.params.boardId,
+          },
+        });
+
+        if (!note) {
+          return response.status(404).json({
+            error: {
+              code: "NOTE_NOT_FOUND",
+              message: `Note "${request.params.noteId}" was not found on board "${request.params.boardId}".`,
+            },
+          });
+        }
+
+        await boardEventsPublisher.publish({
+          type: "note.update.requested",
+          boardId: request.params.boardId,
+          noteId: request.params.noteId,
+          occurredAt: new Date().toISOString(),
+        });
+
+        const updatedNote = await prisma.note.update({
+          where: { id: request.params.noteId },
+          data: updates,
+        });
+
+        return response.status(200).json({ note: serializeNote(updatedNote) });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unable to update note.";
+
+        return response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message,
+          },
+        });
+      }
     },
   );
 

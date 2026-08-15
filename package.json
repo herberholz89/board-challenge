@@ -5,7 +5,7 @@
   "description": "Launcher for the Collaborative Board take-home challenge.",
   "type": "module",
   "engines": {
-    "node": ">=18"
+    "node": "18.x"
   },
   "workspaces": [
     "client",

@@ -15,7 +15,19 @@ export type BoardPayload = {
   id: string;
   createdAt: string;
   updatedAt: string;
+  shareUrl: string;
   notes: BoardNote[];
+};
+
+export type BoardErrorResponse = {
+  error: {
+    code: string;
+    message: string;
+  };
+};
+
+export type CreateBoardRequest = {
+  title?: string;
 };
 
 export type CreateBoardResponse = {
