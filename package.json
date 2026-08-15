@@ -7,8 +7,26 @@
   "engines": {
     "node": ">=18"
   },
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:client": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "npm run format --workspaces --if-present",
+    "format:check": "npm run format:check --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:studio": "npm run db:studio -w server",
     "start-challenge": "node scripts/fetch-spec.mjs 1",
     "phase-2": "node scripts/fetch-spec.mjs 2"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.6"
   }
 }

@@ -1,35 +1,71 @@
-# Collaborative Board — Take-Home Challenge
+## Local workspace development (client + server)
 
-Welcome, and thanks for taking the time. This little repo is just the **launcher** — it fetches your challenge spec. Your actual solution can live wherever you like (see below).
+This repository now includes a split app skeleton:
 
-## Setup
+- `client/` — React + TypeScript + Vite frontend
+- `server/` — Express + TypeScript + Prisma backend
 
-You'll need Node 18+.
+### Common workspace commands
 
-1. **Tell the launcher who you are.** Copy the example env file and paste in the candidate id from your invite email:
+Run from the repository root:
 
+```bash
+npm install
+npm run dev
+npm run build
+npm run lint
+npm run test
+npm run format
+npm run format:check
+```
+
+Target a single workspace when needed:
+
+```bash
+npm run dev:client
+npm run dev:server
+```
+
+### PostgreSQL + Prisma setup
+
+1. Start a local Postgres instance.
+2. Copy server env config:
+
+   ```bash
+   cp server/.env.example server/.env
    ```
-   cp .env.example .env
+
+3. Update `server/.env` if your DB credentials differ.
+4. Generate Prisma client:
+
+   ```bash
+   npm run db:generate
    ```
 
-   Then open `.env` and set `CANDIDATE_ID` to the id we sent you.
+5. Create/apply migrations:
 
-2. **Get Part 1:**
-
-   ```
-   npm run start-challenge
+   ```bash
+   npm run db:migrate
    ```
 
-   This writes `README-CHALLENGE.md` into this folder. Open it — that's your Part 1 spec, and it explains everything, including how and when to unlock Part 2.
+6. Optional DB UI:
 
-## The two-part format
+   ```bash
+   npm run db:studio
+   ```
 
-This is a **two-part** challenge with a **combined 2–3 hour budget**. You get Part 1 now. When you have a working Part 1 you're happy with, you'll run `npm run phase-2` to unlock Part 2, which builds on what you've built. We're deliberately not telling you what Part 2 is up front — adapting your own design mid-flight is part of what we're looking at. Spend the shared time budget however you see fit.
+### Running frontend and backend together
 
-## Where your code goes
+Use two terminals:
 
-You can build your solution right here in this repo, or start a fresh one — your call. Either way, your submission is a **separate GitHub repo you own** (see the submission section in the Part 1 spec for what to include). Nothing you build needs to be pushed back to *this* launcher repo.
+```bash
+# terminal 1
+npm run dev:server
 
-## Trouble?
+# terminal 2
+npm run dev:client
+```
 
-If a command fails with a network or configuration error, or anything here is unclear, just reply to your invite email and we'll sort it out.
+Defaults:
+- API: `http://localhost:4000`
+- Client: `http://localhost:5173`
